@@ -2,18 +2,33 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Double-entry ledger: signed-in users can read and post entries,
-    // but existing entries can never be edited (immutable audit trail).
-    // Delete is allowed ONLY so "Reset Demo Data" works. For production, set: allow delete: if false;
-    match /ledger/{id} {
-      allow read, create: if request.auth != null;
-      allow update: if false;
-      allow delete: if request.auth != null;
+    function isRegisteredStaff() {
+      return request.auth != null && exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
-    // All other business collections: signed-in users (including demo/anonymous)
+    function isExecutive() {
+      return isRegisteredStaff()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Executive / Owner';
+    }
+
+    // Employee role profiles: staff can read their own role; only Executive / Owner can manage roles
+    match /users/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isExecutive());
+      allow write: if isExecutive();
+    }
+
+    // Double-entry ledger: registered staff can read and post entries,
+    // existing entries can never be edited (immutable audit trail).
+    // Delete is restricted to Executive / Owner for demo reset (set to false in live production).
+    match /ledger/{id} {
+      allow read, create: if isRegisteredStaff();
+      allow update: if false;
+      allow delete: if isExecutive();
+    }
+
+    // All other business collections: accessible only to registered Boonah staff
     match /{col}/{id} {
-      allow read, write: if request.auth != null
+      allow read, write: if isRegisteredStaff()
         && col in ['inventory', 'batches', 'sales', 'orders', 'expenses'];
     }
   }

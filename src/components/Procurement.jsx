@@ -1,13 +1,25 @@
 import { useState } from "react";
 import { collection, doc, increment, writeBatch } from "firebase/firestore";
-import { PackagePlus } from "lucide-react";
+import { PackagePlus, UserPlus } from "lucide-react";
 import { db } from "../firebase";
 import { SUPPLIERS } from "../utils/seedData";
 import { fmt, round2, mkRef } from "../utils/helpers";
 
 export default function Procurement({ data }) {
   const raws = data.inventory.filter((i) => i.type === "raw");
+
+  // Extract any historical suppliers from ledger references e.g. "GRN-123 (Supplier Name)"
+  const historicalSuppliers = (data.ledger || [])
+    .filter((l) => l.dept === "Procurement" && l.ref?.includes("("))
+    .map((l) => l.ref.split("(")[1]?.replace(")", "").trim())
+    .filter(Boolean);
+
+  const [customSuppliers, setCustomSuppliers] = useState([]);
+  const allSuppliers = Array.from(new Set([...SUPPLIERS, ...historicalSuppliers, ...customSuppliers]));
+
   const [supplier, setSupplier] = useState(SUPPLIERS[0]);
+  const [isAddingSupplier, setIsAddingSupplier] = useState(false);
+  const [newSupplierName, setNewSupplierName] = useState("");
   const [itemId, setItemId] = useState("");
   const [qty, setQty] = useState("");
   const [msg, setMsg] = useState(null);
@@ -16,18 +28,37 @@ export default function Procurement({ data }) {
   const q = Number(qty);
   const amount = item && q > 0 ? round2(q * item.unitCost) : 0;
 
+  const handleAddNewSupplier = () => {
+    const trimmed = newSupplierName.trim();
+    if (!trimmed) return;
+    setCustomSuppliers((prev) => [...prev, trimmed]);
+    setSupplier(trimmed);
+    setNewSupplierName("");
+    setIsAddingSupplier(false);
+  };
+
   const submit = (e) => {
     e.preventDefault();
+    const activeSupplier = isAddingSupplier ? newSupplierName.trim() : supplier;
+    if (!activeSupplier) return setMsg({ err: true, text: "Select or enter a supplier name." });
     if (!item || !(q > 0)) return setMsg({ err: true, text: "Enter a quantity greater than zero." });
+
+    if (isAddingSupplier) {
+      setCustomSuppliers((prev) => [...prev, activeSupplier]);
+      setSupplier(activeSupplier);
+      setNewSupplierName("");
+      setIsAddingSupplier(false);
+    }
+
     const ref = mkRef("GRN");
     const b = writeBatch(db);
     b.update(doc(db, "inventory", item.id), { qty: increment(q) });
     b.set(doc(collection(db, "ledger")), {
-      ts: Date.now(), dept: "Procurement", ref: `${ref} (${supplier})`,
+      ts: Date.now(), dept: "Procurement", ref: `${ref} (${activeSupplier})`,
       debit: "Raw Material Inventory", credit: "Accounts Payable", amount,
     });
     b.commit().catch((err) => setMsg({ err: true, text: err.message }));
-    setMsg({ text: `Received ${q} x ${item.name} from ${supplier}. Journal posted: ${fmt(amount)}.` });
+    setMsg({ text: `Received ${q} x ${item.name} from ${activeSupplier}. Journal posted: ${fmt(amount)}.` });
     setQty("");
   };
 
@@ -36,10 +67,37 @@ export default function Procurement({ data }) {
       <div className="card">
         <h3><PackagePlus size={18} /> Receive Supplier Stock</h3>
         <form onSubmit={submit}>
-          <label>Supplier</label>
-          <select value={supplier} onChange={(e) => setSupplier(e.target.value)}>
-            {SUPPLIERS.map((s) => <option key={s}>{s}</option>)}
-          </select>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <label>Supplier</label>
+            <button
+              type="button"
+              className="link"
+              style={{ fontSize: "0.8rem", display: "inline-flex", alignItems: "center", gap: "4px", margin: 0 }}
+              onClick={() => setIsAddingSupplier(!isAddingSupplier)}
+            >
+              <UserPlus size={14} /> {isAddingSupplier ? "Select existing supplier" : "+ Add new supplier"}
+            </button>
+          </div>
+
+          {isAddingSupplier ? (
+            <div style={{ display: "flex", gap: "8px", marginBottom: "8px" }}>
+              <input
+                type="text"
+                placeholder="e.g. Mpact Paper SA or Maseru Plastics"
+                value={newSupplierName}
+                onChange={(e) => setNewSupplierName(e.target.value)}
+                style={{ flex: 1, marginBottom: 0 }}
+              />
+              <button type="button" className="btn small" onClick={handleAddNewSupplier}>
+                Save
+              </button>
+            </div>
+          ) : (
+            <select value={supplier} onChange={(e) => setSupplier(e.target.value)}>
+              {allSuppliers.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          )}
+
           <label>Raw material</label>
           <select value={item?.id || ""} onChange={(e) => setItemId(e.target.value)}>
             {raws.map((r) => <option key={r.id} value={r.id}>{r.name} @ {fmt(r.unitCost)}</option>)}

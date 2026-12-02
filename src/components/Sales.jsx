@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { collection, doc, increment, writeBatch } from "firebase/firestore";
-import { ShoppingCart, UploadCloud, Download } from "lucide-react";
+import { ShoppingCart, UploadCloud, Download, UserPlus } from "lucide-react";
 import { db } from "../firebase";
 import { CLIENTS, VAT_RATE } from "../utils/seedData";
 import { fmt, fmtDate, round2, mkRef, parseCSV, downloadText, isoDaysAgo } from "../utils/helpers";
@@ -14,7 +14,15 @@ const normChannel = (r) => {
 
 export default function Sales({ data }) {
   const fgs = data.inventory.filter((i) => i.type === "fg");
+
+  // Combine default seed clients with any new clients previously used in orders
+  const historicalClients = data.orders.map((o) => o.client).filter(Boolean);
+  const [customClients, setCustomClients] = useState([]);
+  const allClients = Array.from(new Set([...CLIENTS, ...historicalClients, ...customClients]));
+
   const [client, setClient] = useState(CLIENTS[0]);
+  const [isAddingClient, setIsAddingClient] = useState(false);
+  const [newClientName, setNewClientName] = useState("");
   const [productId, setProductId] = useState("");
   const [qty, setQty] = useState("");
   const [msg, setMsg] = useState(null);
@@ -26,25 +34,44 @@ export default function Sales({ data }) {
   const vat = round2(subtotal * VAT_RATE);
   const total = round2(subtotal + vat);
 
+  const handleAddNewClient = () => {
+    const trimmed = newClientName.trim();
+    if (!trimmed) return;
+    setCustomClients((prev) => [...prev, trimmed]);
+    setClient(trimmed);
+    setNewClientName("");
+    setIsAddingClient(false);
+  };
+
   const submit = (e) => {
     e.preventDefault();
+    const activeClient = isAddingClient ? newClientName.trim() : client;
+    if (!activeClient) return setMsg({ err: true, text: "Select or enter a customer name." });
     if (!item || !(q > 0)) return setMsg({ err: true, text: "Enter a bale quantity greater than zero." });
     if (item.qty < q) return setMsg({ err: true, text: `Only ${item.qty} bales of ${item.name} in stock.` });
+
+    if (isAddingClient) {
+      setCustomClients((prev) => [...prev, activeClient]);
+      setClient(activeClient);
+      setNewClientName("");
+      setIsAddingClient(false);
+    }
+
     const ref = mkRef("SO");
     const now = Date.now();
     const w = writeBatch(db);
     w.update(doc(db, "inventory", item.id), { qty: increment(-q) });
     w.set(doc(collection(db, "orders")), {
-      ts: now, ref, client, productId: item.id, productName: item.name, qty: q, price: item.price, subtotal, vat, total,
+      ts: now, ref, client: activeClient, productId: item.id, productName: item.name, qty: q, price: item.price, subtotal, vat, total,
     });
     w.set(doc(collection(db, "sales")), {
-      ts: now, channel: "Direct B2B", description: `${ref} - ${client}`, amount: subtotal, vat,
+      ts: now, channel: "Direct B2B", description: `${ref} - ${activeClient}`, amount: subtotal, vat,
     });
     w.set(doc(collection(db, "ledger")), {
       ts: now, dept: "Sales", ref, debit: "Accounts Receivable", credit: "Sales Revenue & VAT Payable", amount: total,
     });
     w.commit().catch((err) => setMsg({ err: true, text: err.message }));
-    setMsg({ text: `${ref} created for ${client}: total ${fmt(total)} (incl. VAT ${fmt(vat)}).` });
+    setMsg({ text: `${ref} created for ${activeClient}: total ${fmt(total)} (incl. VAT ${fmt(vat)}).` });
     setQty("");
   };
 
@@ -89,10 +116,37 @@ export default function Sales({ data }) {
         <div className="card">
           <h3><ShoppingCart size={18} /> Create B2B Wholesale Order</h3>
           <form onSubmit={submit}>
-            <label>Client</label>
-            <select value={client} onChange={(e) => setClient(e.target.value)}>
-              {CLIENTS.map((c) => <option key={c}>{c}</option>)}
-            </select>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <label>Client</label>
+              <button
+                type="button"
+                className="link"
+                style={{ fontSize: "0.8rem", display: "inline-flex", alignItems: "center", gap: "4px", margin: 0 }}
+                onClick={() => setIsAddingClient(!isAddingClient)}
+              >
+                <UserPlus size={14} /> {isAddingClient ? "Select existing client" : "+ Add new customer"}
+              </button>
+            </div>
+
+            {isAddingClient ? (
+              <div style={{ display: "flex", gap: "8px", marginBottom: "8px" }}>
+                <input
+                  type="text"
+                  placeholder="e.g. Shoprite Maseru or St. Stephen's High"
+                  value={newClientName}
+                  onChange={(e) => setNewClientName(e.target.value)}
+                  style={{ flex: 1, marginBottom: 0 }}
+                />
+                <button type="button" className="btn small" onClick={handleAddNewClient}>
+                  Save
+                </button>
+              </div>
+            ) : (
+              <select value={client} onChange={(e) => setClient(e.target.value)}>
+                {allClients.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            )}
+
             <label>Product</label>
             <select value={item?.id || ""} onChange={(e) => setProductId(e.target.value)}>
               {fgs.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.qty} in stock @ {fmt(f.price)})</option>)}
