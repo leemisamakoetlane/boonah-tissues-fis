@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Double-entry ledger: signed-in users can read and post entries,
+    // but existing entries can never be edited (immutable audit trail).
+    // Delete is allowed ONLY so "Reset Demo Data" works. For production, set: allow delete: if false;
+    match /ledger/{id} {
+      allow read, create: if request.auth != null;
+      allow update: if false;
+      allow delete: if request.auth != null;
+    }
+
+    // All other business collections: signed-in users (including demo/anonymous)
+    match /{col}/{id} {
+      allow read, write: if request.auth != null
+        && col in ['inventory', 'batches', 'sales', 'orders', 'expenses'];
+    }
+  }
+}
