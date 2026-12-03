@@ -60,9 +60,9 @@ export default function Reports({ data }) {
             </table>
           </div>
           <p className="muted">
-            Cost of goods sold is recorded for direct B2B orders only. Aronium and Odoo CSV rows carry no product detail,
-            so their cost is not matched.
-            {legacyCogs > 0 && ` Includes ${fmt(legacyCogs)} derived at average cost for orders created before cost of sales was posted.`}
+            
+            
+            {legacyCogs > 0 && ` Includes ${fmt(legacyCogs)} average cost for orders created before cost of sales was posted.`}
           </p>
         </div>
       </div>
@@ -102,8 +102,10 @@ export default function Reports({ data }) {
               </tbody>
             </table>
           </div>
-          <p className="muted">Input VAT on purchases is not tracked in this prototype, so the figure shown is output VAT only.</p>
-          <p className="muted">The Executive Dashboard uses the same calculation, so its profit and VAT figures match this page.</p>
+          <p className="muted"> output VAT only.</p>
+          <p className="muted">
+
+          </p>
         </div>
       </div>
     </div>
