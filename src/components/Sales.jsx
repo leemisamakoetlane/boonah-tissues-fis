@@ -62,13 +62,17 @@ export default function Sales({ data }) {
     const w = writeBatch(db);
     w.update(doc(db, "inventory", item.id), { qty: increment(-q) });
     w.set(doc(collection(db, "orders")), {
-      ts: now, ref, client: activeClient, productId: item.id, productName: item.name, qty: q, price: item.price, subtotal, vat, total,
+      ts: now, ref, client: activeClient, productId: item.id, productName: item.name, qty: q, price: item.price, unitCost: item.unitCost, subtotal, vat, total,
     });
     w.set(doc(collection(db, "sales")), {
       ts: now, channel: "Direct B2B", description: `${ref} - ${activeClient}`, amount: subtotal, vat,
     });
     w.set(doc(collection(db, "ledger")), {
       ts: now, dept: "Sales", ref, debit: "Accounts Receivable", credit: "Sales Revenue & VAT Payable", amount: total,
+    });
+    // Cost of sales: relieve finished goods at the current weighted-average unit cost
+    w.set(doc(collection(db, "ledger")), {
+      ts: now, dept: "Sales", ref: `${ref} (COGS)`, debit: "Cost of Goods Sold", credit: "Finished Goods Inventory", amount: round2(q * item.unitCost),
     });
     w.commit().catch((err) => setMsg({ err: true, text: err.message }));
     setMsg({ text: `${ref} created for ${activeClient}: total ${fmt(total)} (incl. VAT ${fmt(vat)}).` });
@@ -155,7 +159,7 @@ export default function Sales({ data }) {
             <input type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} />
             <div className="hint">
               Subtotal {fmt(subtotal)} | VAT 15% {fmt(vat)} | <b>Total {fmt(total)}</b><br />
-              Journal: Dr Accounts Receivable / Cr Sales Revenue &amp; VAT Payable
+              Journals: Dr Accounts Receivable / Cr Sales Revenue &amp; VAT Payable; Dr Cost of Goods Sold / Cr Finished Goods Inventory
             </div>
             <button className="btn primary" type="submit">Create order</button>
           </form>

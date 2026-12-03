@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { collection, doc, getDocs, limit, onSnapshot, query, where } from "firebase/firestore";
 import {
-  LayoutDashboard, PackageSearch, Cog, ShoppingCart, BookOpen, LogOut, Factory, ShieldAlert
+  LayoutDashboard, PackageSearch, Cog, ShoppingCart, BookOpen, LogOut, Factory, ShieldAlert, Scale
 } from "lucide-react";
 import { auth, db } from "./firebase";
 import { COLLECTIONS, ROLES, seedDemoData } from "./utils/seedData";
@@ -12,6 +12,7 @@ import Procurement from "./components/Procurement";
 import Manufacturing from "./components/Manufacturing";
 import Sales from "./components/Sales";
 import Finance from "./components/Finance";
+import Reports from "./components/Reports";
 import "./App.css";
 
 const TABS = [
@@ -20,6 +21,7 @@ const TABS = [
   { id: "manufacturing", label: "Manufacturing", icon: Cog, view: Manufacturing },
   { id: "sales", label: "Sales & Distribution", icon: ShoppingCart, view: Sales },
   { id: "finance", label: "Finance & Ledger", icon: BookOpen, view: Finance },
+  { id: "reports", label: "Financial Reports", icon: Scale, view: Reports },
 ];
 
 // Dynamically matches the Firestore role string against whatever keys exist in ROLES

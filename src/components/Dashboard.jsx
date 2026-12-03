@@ -4,15 +4,13 @@ import {
 import { AlertTriangle, Banknote, Receipt, TrendingUp, Landmark } from "lucide-react";
 import { CHANNELS, JUMBO_KG, WASTE_LIMIT } from "../utils/seedData";
 import { fmt, sum } from "../utils/helpers";
+import { computeStatements } from "../utils/accounting";
 
 export default function Dashboard({ data }) {
-  const { inventory, sales, batches, expenses } = data;
+  const { inventory, sales, batches } = data;
 
-  const revenue = sum(sales, "amount");
-  const costs = sum(batches, "total") + sum(expenses, "amount");
-  const profit = revenue - costs;
-  const margin = revenue ? (profit / revenue) * 100 : 0;
-  const vat = sum(sales, "vat");
+  // Same calculation as the Reports tab (income statement), so the figures always agree
+  const { revenue, totalCosts: costs, netIncome: profit, margin, vat } = computeStatements(data);
 
   const channelData = CHANNELS.map((c) => ({
     channel: c,
@@ -43,7 +41,7 @@ export default function Dashboard({ data }) {
 
       <div className="kpis">
         <Kpi icon={<Banknote />} label="Consolidated Revenue (LSL)" value={fmt(revenue)} sub="Net of VAT, all channels" />
-        <Kpi icon={<Receipt />} label="Total Production & OpEx Costs (LSL)" value={fmt(costs)} sub="Batches + operating expenses" />
+        <Kpi icon={<Receipt />} label="Total Production & OpEx Costs (LSL)" value={fmt(costs)} sub="Cost of goods sold + operating expenses" />
         <Kpi icon={<TrendingUp />} label="Net Profit & Margin %" value={fmt(profit)} sub={`${margin.toFixed(1)}% margin`} tone={profit >= 0 ? "good" : "bad"} />
         <Kpi icon={<Landmark />} label="15% RSL VAT Payable (LSL)" value={fmt(vat)} sub="Output VAT on sales" />
       </div>

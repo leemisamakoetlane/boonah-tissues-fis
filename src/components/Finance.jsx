@@ -2,6 +2,7 @@ import { useState } from "react";
 import { collection, doc, writeBatch } from "firebase/firestore";
 import { Wallet, UploadCloud, Download, Lock } from "lucide-react";
 import { db } from "../firebase";
+import Payments from "./Payments";
 import { EXPENSE_TYPES, DEPARTMENTS } from "../utils/seedData";
 import { fmt, fmtDate, round2, mkRef, parseCSV, downloadText, isoDaysAgo } from "../utils/helpers";
 
@@ -96,6 +97,8 @@ export default function Finance({ data }) {
           {csvMsg && <div className={`notice ${csvMsg.err ? "err" : "ok"}`}>{csvMsg.text}</div>}
         </div>
       </div>
+
+      <Payments data={data} />
 
       <div className="card">
         <h3><Lock size={18} /> Double-Entry General Ledger (read-only audit log)</h3>

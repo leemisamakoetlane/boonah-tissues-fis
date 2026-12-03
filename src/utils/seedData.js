@@ -21,11 +21,11 @@ export const EXPENSE_TYPES = ["LEC Electricity", "Delivery Diesel", "Factory Wag
 export const DEPARTMENTS = ["Procurement", "Manufacturing", "Sales", "Finance"];
 
 export const ROLES = {
-  executive:   { label: "Executive / Owner",   tabs: ["dashboard", "procurement", "manufacturing", "sales", "finance"] },
+  executive:   { label: "Executive / Owner",   tabs: ["dashboard", "procurement", "manufacturing", "sales", "finance", "reports"] },
   procurement: { label: "Procurement Officer", tabs: ["dashboard", "procurement"] },
   factory:     { label: "Factory Supervisor",  tabs: ["dashboard", "manufacturing"] },
   sales:       { label: "Sales Officer",       tabs: ["dashboard", "sales"] },
-  accountant:  { label: "Accountant",          tabs: ["dashboard", "finance"] },
+  accountant:  { label: "Accountant",          tabs: ["dashboard", "finance", "reports"] },
 };
 
 // Cost of one production batch from current inventory unit costs
@@ -109,9 +109,11 @@ export async function seedDemoData(db) {
   orders.forEach(([ago, client, productId, productName, qty, price], i) => {
     const subtotal = qty * price, vat = round2(subtotal * VAT_RATE), total = round2(subtotal + vat);
     const ref = `SO-${4001 + i}`;
-    add("orders", `seed-order-${i + 1}`, { ts: now - ago * day, ref, client, productId, productName, qty, price, subtotal, vat, total });
+    const uc = inv.find((x) => x.id === productId).unitCost;
+    add("orders", `seed-order-${i + 1}`, { ts: now - ago * day, ref, client, productId, productName, qty, price, unitCost: uc, subtotal, vat, total });
     add("sales", `seed-b2b-${i + 1}`, { ts: now - ago * day, channel: "Direct B2B", description: `${ref} - ${client}`, amount: subtotal, vat });
     led(ago, "Sales", ref, "Accounts Receivable", "Sales Revenue & VAT Payable", total);
+    led(ago, "Sales", `${ref} (COGS)`, "Cost of Goods Sold", "Finished Goods Inventory", qty * uc);
   });
 
   // Operating expenses
